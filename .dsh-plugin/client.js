@@ -3275,12 +3275,11 @@ function bindBackdropDismiss(backdrop, dismiss) {
 
 // dsh-activity-pane 浏览器运行时。
 //
-// 挂载策略：把窗格作为 AppFrame 中 keyed `main` 槽容器的前置兄弟列插入
-// （`#root [data-slot="main"] || .parentElement` 即中列 flex，dsh 0.1.5 起原
-// `conversation` Slot 迁移为 `main` 的 `conversation` key），让外壳的让步链
-// 挤压中间栏；窄屏（<=767px）转为固定抽屉 + 浮动开关按钮。桌面窗格常驻，
-// 显隐与展开/收起只由用户操作决定，不随主区域在会话视图与全局面板之间切换
-// 而自动隐藏（C-103）。
+// 挂载策略：把窗格作为 AppFrame 底部全宽面板插入（shell.bottom 槽位的等价
+// DOM 位置：AppFrame 网格的第二行，横跨三列），卡片横向滚动；宿主原本让会话
+// 窗口左右被挤压，改为底部占位，录屏时不再把会话窗口挤出屏幕。窄屏（<=767px）
+// 转为固定抽屉 + 浮动开关按钮。桌面窗格常驻，显隐与展开/收起只由用户操作决定，
+// 不随主区域在会话视图与全局面板之间切换而自动隐藏（C-103）。
 //
 // 数据来源：DSH 原生 `sessions` / `workspaces` 客户端服务（推送式快照）+ `remote`
 // 服务的部署级模型目录（session/modelCatalog）与会话日志分页（session/page，
@@ -3318,18 +3317,22 @@ const RECENT_CLASS = "dap-recent";
 const CARD_CLASS = "dap-card";
 const STYLE_ID = "dsh-activity-pane-style";
 const INSTANCE_KEY = "__dshActivityPaneCleanup";
-/** 拖拽调宽的 localStorage 持久化键。 */
-const WIDTH_STORAGE_KEY = "dsh-activity-pane:width";
+/** 拖拽调高的 localStorage 持久化键（底部面板高度）。 */
+const HEIGHT_STORAGE_KEY = "dsh-activity-pane:height";
 /** 卡片紧凑显示的 localStorage 持久化键。 */
 const DENSITY_STORAGE_KEY = "dsh-activity-pane:density";
 /** 三档显示的可访问名称用中文标签，键为档位值。 */
 const DENSITY_LABELS = { full: "完整", medium: "中间", compact: "紧凑" };
-const COLLAPSED_WIDTH = 34;
+const COLLAPSED_HEIGHT = 34;
+/** 底部面板默认/边界高度（px）：拖拽夹取与 localStorage 恢复共用。 */
+const PANE_HEIGHT_MIN = 96;
+const PANE_HEIGHT_MAX_RATIO = 0.7;
+const PANE_HEIGHT_DEFAULT = 180;
+/** 横向滚动卡片固定宽度；子代理卡在同宽度内以缩进+层级徽标表达归属。 */
+const CARD_WIDTH = 260;
 /** 宿主侧完成确认 API 前缀（C-030）：acks 快照 / SSE 推送 / ack 写回，同源受信。 */
 const PANE_API_BASE = "/dsh-activity-pane/api";
-// 缩进槽宽：与连接线 CSS 几何耦合（left:-8px = INDENT_PX/2 缩进槽中线，
-// top:-6px/bottom:-2px 对应 .dap-list 的 gap:6px），改任一数值须三处同步；
-// scripts/check.mjs 有钉住断言。
+// 子卡层级缩进槽宽（横向滚动下为左缩进）；仅用于视觉层级提示。
 const INDENT_PX = 16;
 const MOBILE_BREAKPOINT = "767px";
 /** 运行卡时钟：只要存在运行中会话，就以该周期刷新时长显示。 */
@@ -3347,7 +3350,7 @@ const RECENT_TIME_REFRESH_MS = 60_000;
 const LOAD_CONCURRENCY = 3;
 /** 历史分页每批数量；后续批次只由底部按钮显式加载。 */
 const RECENT_PAGE_SIZE = 10;
-/** 「回到顶部」悬浮按钮显隐阈值：scrollTop 超过该值（px）时显示。 */
+/** 「回到开头」悬浮按钮显隐阈值：scrollLeft 超过该值（px）时显示。 */
 const TOP_THRESHOLD = 200;
 /** 回前台壳层连接重建的最小隐藏时长（回归修复，T-191）：移动 PWA 挂起
  *  期间壳层 gateway 连接被系统/中间链路掐断，恢复后常呈半开死形态——无 close 事件、
@@ -3362,9 +3365,10 @@ const RESUME_RECONNECT_DEDUPE_MS = 2_000;
 
 const CSS = `
 [data-dsh-activity-pane] {
-  --dap-width: ${PANE_WIDTH_DEFAULT}px;
-  flex: 0 0 var(--dap-width);
-  min-width: 0;
+  --dap-height: ${PANE_HEIGHT_DEFAULT}px;
+  grid-column: 1 / -1;
+  width: 100%;
+  height: var(--dap-height);
   min-height: 0;
   position: relative;
   z-index: 5;
@@ -3372,7 +3376,7 @@ const CSS = `
   flex-direction: column;
   overflow: hidden;
   box-sizing: border-box;
-  border-right: 1px solid color-mix(in srgb, currentColor 12%, transparent);
+  border-top: 1px solid color-mix(in srgb, currentColor 12%, transparent);
   background: color-mix(in srgb, currentColor 3%, transparent);
   color: var(--dsw-alias-label-primary, #e8ebf2);
   user-select: none;
@@ -3432,22 +3436,20 @@ const CSS = `
   background: rgba(37, 31, 32, 0.97);
 }
 @keyframes dap-await-pulse { 0%,100% { filter: brightness(1); } 50% { filter: brightness(1.3); } }
-/* 单一滚动区：活动区与最近历史同一容器滚动；touch-action/overscroll 防止
-   触屏滚动穿透到下层页面（移动端「滚的是下面的会话界面」即根因）。 */
+/* 单一横向滚动区：活动区与最近历史同一容器滚动；touch-action/overscroll-x
+   防止触屏横向滚动穿透到下层页面。面板为底部横条，卡片横向排布。 */
 [data-dsh-activity-pane] .dap-scroll {
   flex: 1;
   min-height: 0;
-  overflow-y: auto;
-  overflow-x: hidden;
-  overscroll-behavior: contain;
-  touch-action: pan-y;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  touch-action: pan-x;
   -webkit-overflow-scrolling: touch;
-  padding: 0 0 10px;
-  /* Keep the native scrollbar just left of the edge handle, as in the host
-     sidebar; stable keeps the list geometry unchanged when overflow appears.
-     max() 下限 = 调宽手柄宽度（6px）：dsh 0.2.0 起宿主 scrollbar-width token
-     收窄到 5px，裸 token 会让手柄压住滚动条命中区（T-170）。 */
-  margin-right: max(var(--dsh-scrollbar-width, 8px), 6px);
+  padding: 0 0 6px;
+  /* Keep the native scrollbar just above the edge resize handle.
+     max() 下限 = 调高手柄高度（6px）。 */
+  margin-bottom: max(var(--dsh-scrollbar-width, 8px), 6px);
   scrollbar-gutter: stable;
 }
 /* 滚动条在滚动或鼠标进入窗格时显示（与外壳侧栏一致）：thumb 默认透明
@@ -3474,12 +3476,12 @@ const CSS = `
     scrollbar-color: var(--dsh-scrollbar-thumb, color-mix(in srgb, currentColor 25%, transparent)) transparent;
   }
 }
-/* 「回到顶部」悬浮图标按钮：右缘对齐、28px 圆形、不透明底色。
-   默认 hidden，scrollTop 超阈值时由滚动监听揭隐；基类 display:flex 会压过 UA 的
+/* 「回到开头」悬浮图标按钮：左缘对齐、28px 圆形、不透明底色。
+   默认 hidden，scrollLeft 超阈值时由滚动监听揭隐；基类 display:flex 会压过 UA 的
    [hidden] 规则，故显式补 [hidden] 隐藏。 */
 [data-dsh-activity-pane] .dap-top {
   position: absolute;
-  right: 12px;
+  left: 12px;
   bottom: 12px;
   z-index: 6;
   display: flex;
@@ -3613,21 +3615,25 @@ const CSS = `
 }
 [data-dsh-activity-pane] .dap-list {
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
+  align-items: stretch;
   gap: 6px;
+  width: max-content;
+  min-width: 100%;
   padding: 0 8px;
-  /* 轨道层的定位包含块（轨道绝对定位在列表坐标系内） */
   position: relative;
 }
-/* 最近历史区：同一滚动区内的块段；整段可隐藏。 */
+/* 最近历史区：同一横向滚动区内的块段；整段可隐藏。 */
 [data-dsh-activity-pane] .dap-recent {
   flex: none;
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
+  align-items: stretch;
   gap: 6px;
-  border-top: 1px solid color-mix(in srgb, currentColor 10%, transparent);
-  padding: 10px 8px 0;
-  margin-top: 10px;
+  width: max-content;
+  border-left: 1px solid color-mix(in srgb, currentColor 10%, transparent);
+  padding: 0 8px 0 14px;
+  margin-left: 8px;
 }
 [data-dsh-activity-pane] .dap-recent[hidden] { display: none; }
 [data-dsh-activity-pane] .dap-recent-head {
@@ -3702,21 +3708,21 @@ const CSS = `
   background: rgba(42, 40, 30, 0.97);
   animation: dap-await-pulse 1.2s ease-in-out infinite;
 }
-/* 桌面拖拽调宽手柄：右缘 6px 透明命中区，拖拽实时写入 --dap-width；
-   滚动区在其左侧留出 native scrollbar 命中带，手柄只改变光标、不绘制 hover 高亮；
+/* 桌面拖拽调高手柄：顶缘 6px 透明命中区，拖拽实时写入 --dap-height；
+   滚动区在其下方留出 native scrollbar 命中带，手柄只改变光标、不绘制 hover 高亮；
    折叠窄条与移动端抽屉不提供拖拽（下方两处媒体查询隐藏）。 */
 [data-dsh-activity-pane] .dap-resize {
   position: absolute;
-  top: 0; right: 0; bottom: 0;
-  width: 6px;
-  cursor: col-resize;
+  top: 0; left: 0; right: 0;
+  height: 6px;
+  cursor: row-resize;
   touch-action: none;
   z-index: 6;
 }
-/* 桌面：窗格作为中间列内的真实 flex 行元素参与布局——中间列被置为行方向，
-   窗格固定宽、会话区弹性收缩，整个会话内容被真实挤到右边；折叠时收窄为窄条。 */
+/* 桌面：窗格作为 AppFrame 底部网格行（shell.bottom），横跨三列；
+   通过 --dap-height 控制自身高度，会话区弹性收缩；折叠时收窄为窄条。 */
 @media (min-width: 768px) {
-  [data-dsh-activity-pane][data-collapsed="true"] { flex-basis: ${COLLAPSED_WIDTH}px; }
+  [data-dsh-activity-pane][data-collapsed="true"] { height: ${COLLAPSED_HEIGHT}px; }
   [data-dsh-activity-pane][data-collapsed="true"] .dap-header,
   [data-dsh-activity-pane][data-collapsed="true"] .dap-scroll { display: none; }
   [data-dsh-activity-pane][data-collapsed="true"] .dap-resize { display: none; }
@@ -3735,8 +3741,10 @@ const CSS = `
 /* 卡片视觉沿用 answer-pet 的多会话卡片设计（MIT 参考，见 README）。 */
 [data-dsh-activity-pane] .dap-card {
   position: relative;
-  flex: none;
+  flex: 0 0 var(--dap-card-width, ${CARD_WIDTH}px);
+  width: var(--dap-card-width, ${CARD_WIDTH}px);
   min-width: 0;
+  box-sizing: border-box;
   padding: 9px 11px;
   border-radius: 14px;
   background: rgba(29, 31, 37, 0.94);
@@ -4718,18 +4726,28 @@ function awaitAgeText(entry, now = Date.now()) {
 	return Number.isFinite(entry?.stateAt) ? fmtRelativeAge(now - entry.stateAt) : "";
 }
 
-/** 读取持久化列宽：缺失/非法/越界值经 clampPaneWidth 归一；localStorage 不可用（隐私模式）静默回退默认。 */
-function readStoredPaneWidth() {
+/** 把任意输入归一为合法面板高度：非有限数值回退默认；有限值取整后夹取进
+ *  [PANE_HEIGHT_MIN, 视口高 * PANE_HEIGHT_MAX_RATIO]（上限在拖拽时按视口计算，
+ *  恢复时以默认视口比例近似，拖拽中按真实视口再夹）。 */
+function clampPaneHeight(raw, viewportHeight = window.innerHeight) {
+	if (typeof raw === "string" && raw.trim() === "") return PANE_HEIGHT_DEFAULT;
+	const value = typeof raw === "string" ? Number(raw) : raw;
+	if (typeof value !== "number" || !Number.isFinite(value)) return PANE_HEIGHT_DEFAULT;
+	const max = Math.max(PANE_HEIGHT_MIN, Math.round(viewportHeight * PANE_HEIGHT_MAX_RATIO));
+	return Math.min(max, Math.max(PANE_HEIGHT_MIN, Math.round(value)));
+}
+/** 读取持久化面板高度；localStorage 不可用（隐私模式）静默回退默认。 */
+function readStoredPaneHeight() {
 	try {
-		return clampPaneWidth(window.localStorage.getItem(WIDTH_STORAGE_KEY));
+		return clampPaneHeight(window.localStorage.getItem(HEIGHT_STORAGE_KEY));
 	} catch {
-		return PANE_WIDTH_DEFAULT;
+		return PANE_HEIGHT_DEFAULT;
 	}
 }
-/** 拖拽结束持久化列宽；localStorage 不可用时静默跳过。 */
-function writeStoredPaneWidth(width) {
+/** 拖拽结束持久化面板高度；localStorage 不可用时静默跳过。 */
+function writeStoredPaneHeight(height) {
 	try {
-		window.localStorage.setItem(WIDTH_STORAGE_KEY, String(width));
+		window.localStorage.setItem(HEIGHT_STORAGE_KEY, String(height));
 	} catch {}
 }
 
@@ -4825,13 +4843,13 @@ function apply(ctx) {
 	let boundPane = null;
 	let unbindPaneControls = null;
 	let collapsed = false;
-	/** 当前桌面列宽：启动时从 localStorage 恢复，拖拽实时更新，重挂载后保留。 */
-	let paneWidth = readStoredPaneWidth();
+	/** 当前底部面板高度：启动时从 localStorage 恢复，拖拽实时更新，重挂载后保留。 */
+	let paneHeight = readStoredPaneHeight();
 	/** 卡片显示档位（full/medium/compact）：启动时从 localStorage 恢复，切换实时更新，
 	 *  重挂载后保留。 */
 	let densityLevel = readStoredDensity();
-	/** 待执行的锚定补偿：档位切换时登记当前选中卡片顶部的视口相对位置，本轮渲染
-	 *  提交后量测该卡新位置并补偿 scrollTop。
+	/** 待执行的锚定补偿：档位切换时登记当前选中卡片左缘的视口相对位置，本轮渲染
+	 *  提交后量测该卡新位置并补偿 scrollLeft。
 	 *  dsh 0.2.0（T-170 审核）：切回更高档位时窗口经 retain→ready 异步重建，时间线
 	 *  内容分多帧长回——补偿在沉降窗内逐帧执行，位置稳定或超窗即撤（单帧补偿
 	 *  会漏掉后期增长，锚点漂移）。 */
@@ -5204,29 +5222,10 @@ function apply(ctx) {
 			if (changed) notifyLayoutChange();
 			return;
 		}
-		// 桌面：窗格常驻，用户未折叠时保持展开宽度、折叠后保持窄条；页面切换、
-		// 宿主重渲染与全局面板占屏都不改变该形态。
-		// 中列始终为「窗格 + 主内容」行布局，主内容按当前 entry 弹性填充余宽。
+		// 桌面：窗格为 AppFrame 底部全宽面板，不侵入中列布局——不修改会话容器的
+		// flex 方向，也不挤压主内容；面板高度由其自身 --dap-height 控制。
+		// 折叠后保持窄条，由 CSS 单独收窄。
 		if (ensurePaneVisible(pane, toggle)) changed = true;
-		if (center.style.flexDirection !== "row") {
-			center.style.flexDirection = "row";
-			changed = true;
-		}
-		if (center.style.alignItems !== "stretch") {
-			center.style.alignItems = "stretch";
-			changed = true;
-		}
-		const flex = mainContentFlexItem(center, seat);
-		if (flex !== null) {
-			if (flex.style.flex !== "1 1 0%") {
-				flex.style.flex = "1 1 0%";
-				changed = true;
-			}
-			if (flex.style.minWidth !== "0") {
-				flex.style.minWidth = "0";
-				changed = true;
-			}
-		}
 		if (changed) notifyLayoutChange();
 	}
 
@@ -6373,9 +6372,9 @@ function apply(ctx) {
 			event.preventDefault();
 			onHeaderActivate();
 		};
-		// 「回到顶部」按钮显隐单点：scrollTop 超阈值显示、阈值内隐藏。
+		// 「回到开头」按钮显隐单点：scrollLeft 超阈值显示、阈值内隐藏。
 		const syncTopBtn = () => {
-			if (topBtn !== null && scroll !== null) topBtn.hidden = scroll.scrollTop <= TOP_THRESHOLD;
+			if (topBtn !== null && scroll !== null) topBtn.hidden = scroll.scrollLeft <= TOP_THRESHOLD;
 		};
 		// 鼠标进入窗格即显示 scrollbar；触摸指针不改变桌面滚动条可见状态。
 		const onPanePointerEnter = (event) => {
@@ -6391,21 +6390,22 @@ function apply(ctx) {
 			pane.setAttribute("data-collapsed", "false");
 			queueSync();
 			notifyLayoutChange();
-			// 折叠期间 display:none 可能令 scrollTop 归零而不派发 scroll 事件，展开时同步一次。
+			// 折叠期间 display:none 可能令 scrollLeft 归零而不派发 scroll 事件，展开时同步一次。
 			syncTopBtn();
 		};
-		// 桌面拖拽调宽：pointer capture 跟踪 pointermove 实时夹取写入
-		// --dap-width（主会话经 flex 弹性同步让位），抬起/取消时持久化并通知布局。
+		// 桌面拖拽调高：pointer capture 跟踪 pointermove 实时夹取写入
+		// --dap-height（会话区经网格行高让位），抬起/取消时持久化并通知布局。
+		// 向上拖（clientY 变小）增高面板，故用 startY - move.clientY。
 		const onResizeDown = (event) => {
 			if (event.button !== 0) return;
 			event.preventDefault();
-			const startX = event.clientX;
-			const startWidth = pane.getBoundingClientRect().width;
+			const startY = event.clientY;
+			const startHeight = pane.getBoundingClientRect().height;
 			// 拖拽期间经 rAF 合帧派发 resize，依赖该事件的 sibling overlay 实时跟随让位。
 			let resizeNotifyHandle = null;
 			const onResizeMove = (move) => {
-				paneWidth = clampPaneWidth(startWidth + move.clientX - startX);
-				pane.style.setProperty("--dap-width", `${paneWidth}px`);
+				paneHeight = clampPaneHeight(startHeight + startY - move.clientY);
+				pane.style.setProperty("--dap-height", `${paneHeight}px`);
 				if (resizeNotifyHandle === null) {
 					resizeNotifyHandle = requestAnimationFrame(() => {
 						resizeNotifyHandle = null;
@@ -6419,7 +6419,7 @@ function apply(ctx) {
 				resize.removeEventListener("pointerup", onResizeUp);
 				resize.removeEventListener("pointercancel", onResizeUp);
 				if (resizeNotifyHandle !== null) cancelAnimationFrame(resizeNotifyHandle);
-				writeStoredPaneWidth(paneWidth);
+				writeStoredPaneHeight(paneHeight);
 				notifyLayoutChange();
 			};
 			resize.setAttribute("data-dragging", "");
@@ -6443,10 +6443,10 @@ function apply(ctx) {
 				scroll.removeAttribute("data-scrolling");
 			}, 600);
 		};
-		// 「回到顶部」激活：reduced-motion 直接定位，否则平滑滚动；
+		// 「回到开头」激活：reduced-motion 直接定位，否则平滑滚动；
 		// 原生 <button> 的 Enter/Space 键盘激活与 click 同路径。
 		const onTopClick = () => {
-			scroll?.scrollTo({ top: 0, behavior: prefersReducedMotion() ? "auto" : "smooth" });
+			scroll?.scrollTo({ left: 0, behavior: prefersReducedMotion() ? "auto" : "smooth" });
 		};
 		// 显示档位循环切换：紧凑→中间→完整→紧凑，形态写窗格根属性
 		// 驱动纯 CSS 呈现，持久化于 localStorage，会话状态变化不触碰已选档位。
@@ -6460,12 +6460,12 @@ function apply(ctx) {
 			}
 		};
 		const onDensityClick = () => {
-			// 滚动锚定：记录切换前当前选中卡片顶部相对滚动视口的
-			// 位置，档位翻转后把 scrollTop 补偿回该相对位置，使卡片顶部在屏幕上不动。
+			// 滚动锚定：记录切换前当前选中卡片左缘相对滚动视口的
+			// 位置，档位翻转后把 scrollLeft 补偿回该相对位置，使卡片左缘在屏幕上不动。
 			const scrollEl = scroll ?? pane.querySelector(".dap-scroll");
 			const currentCard = scrollEl?.querySelector(".dap-card[data-current]") ?? null;
-			const viewportTop = scrollEl?.getBoundingClientRect().top ?? 0;
-			const anchorTop = currentCard ? currentCard.getBoundingClientRect().top - viewportTop : null;
+			const viewportLeft = scrollEl?.getBoundingClientRect().left ?? 0;
+			const anchorLeft = currentCard ? currentCard.getBoundingClientRect().left - viewportLeft : null;
 			densityLevel = nextDensity(densityLevel);
 			writeStoredDensity(densityLevel);
 			// 档位资源纪律：进入紧凑档即拆主会话日志窗口订阅；
@@ -6473,9 +6473,8 @@ function apply(ctx) {
 			enforceDensityDataDiscipline();
 			applyDensity();
 			// 档位已纳入渲染签名：触发一轮同步让时间线按新档位以 lastOnly 重建；
-			// 锚定补偿在渲染提交后逐帧执行至沉降窗结束，此时量测才含新行高
-			//。
-			pendingDensityAnchor = currentCard && anchorTop !== null ? anchorTop : null;
+			// 锚定补偿在渲染提交后逐帧执行至沉降窗结束，此时量测才含新行宽。
+			pendingDensityAnchor = currentCard && anchorLeft !== null ? anchorLeft : null;
 			densityAnchorDeadline = Date.now() + 1500;
 			queueSync();
 		};
@@ -6516,16 +6515,19 @@ function apply(ctx) {
 		armFrameObserver();
 		const seat = document.querySelector(CONVERSATION_SELECTOR);
 		if (seat === null || seat.parentElement === null) return null;
-		// [data-slot="conversation"] 的父级是 AppFrame 的中间列（flex column）。
-		// 窗格作为该父级的真实 flex 子项、插在会话座之前（行方向 → 窗格在左），
-		// 与其它元素一起参与布局，而不是浮层。
-		const center = seat.parentElement;
-		let pane = center.querySelector(`[${PANE_ATTR}]`);
+		// 挂载点为宿主 AppFrame 的 bottomRow（[data-shell-bottom]，shell.bottom 槽位）：
+		// 它是 grid 容器第二行、grid-column:1/-1 横跨三列、始终挂载且不接收 Session
+		// binding。窗格插入其中即位于所有会话列底部，不挤压会话窗口左右两侧。
+		// 宿主尚未渲染该行时回退到 frame 直接追加，等重挂载再校正。
+		const bottomSeat = document.querySelector("[data-shell-bottom]");
+		const frame = document.querySelector("[data-shell-overlay]")?.parentElement ?? null;
+		const mount = bottomSeat ?? frame ?? seat.parentElement;
+		let pane = document.querySelector(`[${PANE_ATTR}]`);
 		if (pane === null) {
 			pane = document.createElement("aside");
 			pane.setAttribute(PANE_ATTR, "");
 			pane.className = PANE_CLASS;
-			center.insertBefore(pane, seat);
+			mount.appendChild(pane);
 			pane.innerHTML = `
 				<div class="dap-header">
 					<a class="dap-repo" href="https://github.com/ccll/dsh-activity-pane" target="_blank" rel="noreferrer noopener" aria-label="报告问题" title="报告问题，点赞收藏"></a>
@@ -6545,14 +6547,14 @@ function apply(ctx) {
 						<button class="dap-recent-more" type="button" hidden>加载更多...</button>
 					</div>
 				</div>
-				<button class="dap-top" type="button" aria-label="回到顶部" title="回到顶部" hidden></button>
+				<button class="dap-top" type="button" aria-label="回到开头" title="回到开头" hidden></button>
 				<button class="dap-rail" type="button" aria-label="展开活动会话窗格">
 					<span class="dap-rail-title" aria-hidden="true">活动会话</span>
 					<span class="dap-rail-count" role="status" aria-live="polite"></span>
 				</button>
 				<div class="dap-resize" aria-hidden="true"></div>
 			`;
-			pane.style.setProperty("--dap-width", `${paneWidth}px`);
+			pane.style.setProperty("--dap-height", `${paneHeight}px`);
 			// 「回到顶部」按钮为纯图标呈现：骨架无文字，图标在创建时注入。
 			pane.querySelector(".dap-top").append(createTopIcon());
 			// 紧凑显示切换按钮常显于标题行右侧工具区；切换时以 data-density
@@ -7870,6 +7872,15 @@ function apply(ctx) {
 	}
 
 	function syncTracks(list, entries, cardsMap) {
+		// 底部横条 + 横向滚动布局下，母会话/子代理的上下竖轨不再成立：卡片按行
+		// 排列，层级改由左缩进与层级徽标表达。清除历史遗留的轨道元素后返回；
+		// 纯函数 trackRuns/trackBoxes 仍保留在 core 供契约断言使用。
+		for (const [, rec] of trackEls) {
+			rec.trackEl.remove();
+			for (const el of rec.stubEls) el.remove();
+		}
+		trackEls.clear();
+		return;
 		const layer = list.querySelector(".dap-tracks");
 		if (layer === null) return;
 		if (layer !== trackedLayer) {
@@ -8790,7 +8801,7 @@ function apply(ctx) {
 			prevRenderedRecentIds = new Set(recent.map((entry) => String(entry.id)));
 		}
 		// 锚定补偿：档位切换的渲染落地后量测当前选中卡的新位置并
-		// 补偿 scrollTop，使当前卡顶部回到切换前相对视口的位置；补偿量超滚动边界时
+		// 补偿 scrollLeft，使当前卡左缘回到切换前相对视口的位置；补偿量超滚动边界时
 		// 由浏览器钳制（以当前卡不滚出可视范围为准）。沉降窗内逐帧补偿：dsh 0.2.0
 		// 起切回高档位的窗口经 retain→ready 异步重建，时间线内容分多帧长回，单帧
 		// 补偿会漏掉后期增长（T-170 审核修复回归）；位置稳定（残差 ≤1px）或超窗
@@ -8801,11 +8812,11 @@ function apply(ctx) {
 			// 元素，不持有旧引用（量测恒为 attached 节点）。
 			const currentCard = scrollEl?.querySelector(".dap-card[data-current]") ?? null;
 			if (scrollEl !== null && currentCard !== null) {
-				const viewportTop = scrollEl.getBoundingClientRect().top;
-				const shiftedTop = currentCard.getBoundingClientRect().top - viewportTop;
+				const viewportLeft = scrollEl.getBoundingClientRect().left;
+				const shiftedLeft = currentCard.getBoundingClientRect().left - viewportLeft;
 				// 仅按沉降窗超时撤除（T-170）：窗口重建分多帧长回且成簇到达，帧间
 				// 空隙的「稳定帧」不可作为撤除依据——提前撤除会让后续突增失偿。
-				scrollEl.scrollTop += shiftedTop - pendingDensityAnchor;
+				scrollEl.scrollLeft += shiftedLeft - pendingDensityAnchor;
 				if (Date.now() > densityAnchorDeadline) {
 					pendingDensityAnchor = null;
 					densityAnchorDeadline = 0;

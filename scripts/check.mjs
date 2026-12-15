@@ -4109,7 +4109,7 @@ const bundle = await readFile(join(root, ".dsh-plugin/client.js"), "utf8");
 // 档位切换锚定补偿为沉降窗逐帧补偿——dsh 0.2.0 起切回高档位的
 // 窗口经 retain→ready 异步重建，内容分多帧长回，单帧补偿会漏掉后期增长（T-159）。
 assert.ok(
-	bundle.includes("densityAnchorDeadline") && bundle.includes("scrollEl.scrollTop += shiftedTop - pendingDensityAnchor;") && bundle.includes("if (Date.now() > densityAnchorDeadline)"),
+	bundle.includes("densityAnchorDeadline") && bundle.includes("scrollEl.scrollLeft += shiftedLeft - pendingDensityAnchor;") && bundle.includes("if (Date.now() > densityAnchorDeadline)"),
 	"档位切换锚定补偿在沉降窗内逐帧执行、仅按窗超时撤除（T-159 审核修复回归）",
 );
 const clientSource = await readFile(join(root, "src/client.mjs"), "utf8");
@@ -4201,11 +4201,11 @@ assert.ok(bundle.includes('class="dap-rail" type="button"'), "折叠窄条使用
 assert.ok(bundle.includes('class="dap-resize" aria-hidden="true"'), "窗格右缘提供拖拽调宽手柄");
 assert.ok(bundle.includes('resize?.addEventListener("pointerdown", onResizeDown)'), "拖拽手柄绑定 pointerdown");
 assert.ok(bundle.includes('resize.addEventListener("pointermove", onResizeMove)'), "拖拽经 pointermove 实时调宽");
-assert.ok(bundle.includes('pane.style.setProperty("--dap-width", `${paneWidth}px`)'), "拖拽实时写入 --dap-width 令主会话弹性让位");
+assert.ok(bundle.includes('pane.style.setProperty("--dap-height", `${paneHeight}px`)'), "拖拽实时写入 --dap-height 令底部面板调整高度");
 assert.ok(bundle.includes("resize.setPointerCapture(event.pointerId)"), "拖拽经 pointer capture 跟踪指针");
 assert.ok(bundle.includes("resizeNotifyHandle = requestAnimationFrame("), "拖拽期间经 rAF 合帧派发 resize 通知（overlay 实时跟随）");
 //  拖拽目标宽度经夹取
-assert.ok(bundle.includes("clampPaneWidth(startWidth + move.clientX - startX)"), "拖拽目标宽度经 clampPaneWidth 夹取 200–480px");
+assert.ok(bundle.includes("clampPaneHeight(startHeight + startY - move.clientY)"), "拖拽目标高度经 clampPaneHeight 夹取");
 assert.ok(
 	bundle.includes('[data-dsh-activity-pane][data-density="compact"]'),
 	"紧凑呈现经窗格根属性驱动 CSS 隐藏次要行",
@@ -4304,8 +4304,8 @@ assert.ok(
 assert.ok(bundle.includes('[data-collapsed="true"] .dap-resize { display: none; }'), "折叠窄条不提供拖拽调宽");
 assert.ok(bundle.includes("[data-dsh-activity-pane] .dap-resize { display: none; }"), "移动端抽屉不提供拖拽调宽");
 //  调宽持久化与启动恢复
-assert.ok(bundle.includes("localStorage.getItem(WIDTH_STORAGE_KEY)"), "启动读取持久化宽度恢复");
-assert.ok(bundle.includes("writeStoredPaneWidth(paneWidth)"), "拖拽结束写入持久化宽度");
+assert.ok(bundle.includes("localStorage.getItem(HEIGHT_STORAGE_KEY)"), "启动读取持久化高度恢复");
+assert.ok(bundle.includes("writeStoredPaneHeight(paneHeight)"), "拖拽结束写入持久化高度");
 assert.ok(bundle.includes('resize?.removeEventListener("pointerdown", onResizeDown)'), "unbind 移除拖拽监听");
 assert.ok(bundle.includes("unbindPaneControls"), "窗格控制监听可清理");
 assert.ok(bundle.includes("notifyLayoutChange"), "布局变化通知 sibling overlay 重测");
@@ -4650,15 +4650,13 @@ assert.ok(
 	bundle.includes('window.matchMedia?.("(hover: none) and (pointer: coarse)")') && bundle.includes("if (!isTouchFormFactor()) return;"),
 	"壳层连接自愈触发面限于触屏形态（主输入无 hover 且主指针为触屏），桌面浏览器与桌面安装版 PWA 不重建（T-192）",
 );
-// （T-197，C-103）：桌面窗格常驻，显隐与展开/收起只由
-// 用户操作决定；中列按「窗格 + 主内容」行布局，当前 entry（会话视图或全局面板）的根盒
-// 弹性填充余宽。全局面板标记判据与自动隐藏路径必须完全移除。
+// （T-197，C-103）：桌面窗格常驻，显隐与展开/收起只由用户操作决定；
+// 本 fork 改为底部面板后不再侵入中列布局（不修改会话区 flex、不挤压主内容）。
+// 全局面板标记判据与自动隐藏路径必须完全移除。
 assert.ok(
 	bundle.includes("function ensurePaneVisible") &&
-		bundle.includes("function mainContentFlexItem") &&
-		bundle.includes("function entryFlexItem") &&
-		bundle.includes('flex.style.flex = "1 1 0%"'),
-	"窗格常驻、当前 entry 根弹性填充与可见性单点进入 bundle（T-197）",
+		bundle.includes("function resetCenterColumn"),
+	"窗格常驻、可见性单点与中列默认布局恢复进入 bundle（T-197）",
 );
 assert.ok(
 	!bundle.includes("GLOBAL_PANEL_ATTR") && !bundle.includes("setPaneHidden(pane, toggle, true)") && !bundle.includes("data-global-panel"),
@@ -5311,7 +5309,7 @@ assert.ok(bundle.includes("color-mix(in oklch, var(--dap-workspace-color) var(--
 assert.ok(!bundle.includes("color-mix(in srgb, var(--dap-workspace-color) 92%, currentColor)"), "工作区文字不得再以 currentColor 冲淡调色板色");
 
 // 两区分隔线上下各保留 10px 留白；历史区无内容时整段隐藏、分隔线不占位。
-assert.ok(bundle.includes("border-top: 1px solid color-mix(in srgb, currentColor 10%, transparent);\n  padding: 10px 8px 0;\n  margin-top: 10px;"), "分隔线上下各 10px 留白");
+assert.ok(bundle.includes("border-left: 1px solid color-mix(in srgb, currentColor 10%, transparent);\n  padding: 0 8px 0 14px;\n  margin-left: 8px;"), "横向布局下历史区以左侧分隔线区隔、左右各留白");
 assert.ok(bundle.includes(".dap-recent[hidden] { display: none; }"), "历史区无内容时整段隐藏（分隔线不占位）");
 
 // 活动区→历史区迁移动画：旧卡克隆 ghost FLIP 平移淡降 + 真卡淡入，transitionend 收口，reduced-motion 降级。
@@ -5369,10 +5367,10 @@ assert.ok(bundle.includes("[data-dsh-activity-pane][data-pointer-inside] .dap-sc
 assert.ok(bundle.includes("[data-dsh-activity-pane][data-pointer-inside] .dap-scroll::-webkit-scrollbar-thumb:hover"), "鼠标悬停 native thumb 使用高 specificity hover 规则");
 assert.ok(bundle.includes("var(--dsh-scrollbar-thumb-hover"), "native thumb hover 读取 DSH 主题 hover token");
 assert.ok(bundle.includes("scrollbar-gutter: stable;"), "滚动区稳定预留 native scrollbar 槽位");
-assert.ok(bundle.includes("margin-right: max(var(--dsh-scrollbar-width, 8px), 6px);"), "滚动区右侧按 DSH scrollbar 宽度留出调宽边界（下限=手柄宽，0.2.0 token 收窄后不重叠，T-159）");
+assert.ok(bundle.includes("margin-bottom: max(var(--dsh-scrollbar-width, 8px), 6px);"), "滚动区下方按 DSH scrollbar 宽度留出调高边界（下限=手柄高，避免与手柄重叠）");
 assert.ok(
-	bundle.includes("[data-dsh-activity-pane] .dap-resize {\n  position: absolute;\n  top: 0; right: 0; bottom: 0;"),
-	"调宽手柄保持在 pane 右缘",
+	bundle.includes("[data-dsh-activity-pane] .dap-resize {\n  position: absolute;\n  top: 0; left: 0; right: 0;"),
+	"调高手柄保持在 pane 顶缘",
 );
 assert.ok(!bundle.includes(".dap-resize:hover"), "调宽手柄悬停不绘制高亮区域");
 assert.ok(bundle.includes('pane.addEventListener("pointerenter", onPanePointerEnter)'), "鼠标进入窗格绑定滚动条显示");
@@ -5415,7 +5413,7 @@ assert.ok(bundle.includes('recentHasMore = recent.length < recentTotal;'), "历�
 // 激活 scrollTo 回顶，reduced-motion 直接定位；：窄条态 CSS 隐藏；
 // 纯图标（无文字、aria-label 可访问名称）、右下角定位、不透明底色。
 assert.ok(
-	bundle.includes('<button class="dap-top" type="button" aria-label="回到顶部" title="回到顶部" hidden></button>'),
+	bundle.includes('<button class="dap-top" type="button" aria-label="回到开头" title="回到开头" hidden></button>'),
 	"窗格骨架含默认隐藏的「回到顶部」图标按钮：无文字、aria-label 提供可访问名称（键盘激活与 click 同路径）",
 );
 assert.ok(
@@ -5446,16 +5444,16 @@ assert.ok(
 );
 assert.ok(
 	bundle.includes('const topBtn = pane.querySelector(".dap-top");')
-		&& bundle.includes("if (topBtn !== null && scroll !== null) topBtn.hidden = scroll.scrollTop <= TOP_THRESHOLD;")
+		&& bundle.includes("if (topBtn !== null && scroll !== null) topBtn.hidden = scroll.scrollLeft <= TOP_THRESHOLD;")
 		&& bundle.includes("syncTopBtn();"),
 	"按钮显隐收敛到 syncTopBtn 单点：scrollTop 超 TOP_THRESHOLD 显示、阈值内隐藏（复用既有 scroll 监听，无新增监听）",
 );
 assert.ok(
-	bundle.includes('pane.setAttribute("data-collapsed", "false");\n\t\t\tqueueSync();\n\t\t\tnotifyLayoutChange();\n\t\t\t// 折叠期间 display:none 可能令 scrollTop 归零而不派发 scroll 事件，展开时同步一次。\n\t\t\tsyncTopBtn();'),
+	bundle.includes('pane.setAttribute("data-collapsed", "false");\n\t\t\tqueueSync();\n\t\t\tnotifyLayoutChange();\n\t\t\t// 折叠期间 display:none 可能令 scrollLeft 归零而不派发 scroll 事件，展开时同步一次。\n\t\t\tsyncTopBtn();'),
 	"窄条展开时同步一次按钮显隐（折叠期 scrollTop 归零不一定派发 scroll 事件）",
 );
 assert.ok(
-	bundle.includes('scroll?.scrollTo({ top: 0, behavior: prefersReducedMotion() ? "auto" : "smooth" });'),
+	bundle.includes('scroll?.scrollTo({ left: 0, behavior: prefersReducedMotion() ? "auto" : "smooth" });'),
 	"激活回顶：reduced-motion 直接定位，否则平滑滚动",
 );
 assert.ok(
@@ -5475,7 +5473,7 @@ assert.ok(bundle.includes("body:not([data-ds-dark-theme]) [data-dsh-activity-pan
 assert.ok(bundle.includes("background: var(--dsw-alias-bg-layer-2, #ffffff);"), "浅色卡片底色取外壳 layer-2 别名");
 assert.ok(bundle.includes("body:not([data-ds-dark-theme]) [data-dsh-activity-pane] .dap-trace-item,\nbody:not([data-ds-dark-theme]) [data-dsh-activity-pane] .dap-trace-label {"), "浅色时间线文字取外壳 label-secondary 别名");
 assert.ok(bundle.includes("body:not([data-ds-dark-theme]) [data-dsh-activity-pane] .dap-track {"), "浅色进度轨道底色有覆盖");
-assert.ok(bundle.includes(".dap-card {\n  position: relative;\n  flex: none;\n  min-width: 0;\n  padding: 9px 11px;\n  border-radius: 14px;\n  background: rgba(29, 31, 37, 0.94);"), "深色卡片底色保持原值（浅色仅经覆盖块生效）");
+assert.ok(bundle.includes(".dap-card {\n  position: relative;\n  flex: 0 0 var(--dap-card-width, ${CARD_WIDTH}px);\n  width: var(--dap-card-width, ${CARD_WIDTH}px);\n  min-width: 0;\n  box-sizing: border-box;\n  padding: 9px 11px;\n  border-radius: 14px;\n  background: rgba(29, 31, 37, 0.94);"), "深色卡片底色保持原值（浅色仅经覆盖块生效）");
 assert.ok(bundle.includes("color: #c7ced9; font-size: 10px; line-height: 14px;"), "深色时间线文字保持原值");
 assert.ok(!bundle.includes("@media (prefers-color-scheme"), "主题跟随外壳 data-ds-dark-theme 标记，不另读系统媒体查询（避免与外壳手动主题设置脱节）");
 // 覆盖块必须不接管 ::before 状态圆点基色：基色规则若被覆盖会以更高优先级
