@@ -34,7 +34,7 @@ import { defineDomain, domainTable } from '@deepseek-ai/dsh-storage-domain'
 import { z } from 'zod'
 import { applyTurnEventToStats, buildChannelPatch, createDirtyFlusher, createSessionEventSerializer, isBusyBoundaryEvent, parseBusyIdsParam, reconcileTurnStats, turnStatsEqual, turnStatsFrom, truncateErrorNote } from './core.mjs'
 
-export const name = 'dsh-activity-pane'
+export const name = 'dsh-activity-pane-bottom'
 export const inject = ['storageDomain', 'webServer', 'sessionQuery', 'connection']
 
 const API_PATH = '/dsh-activity-pane/api'
@@ -399,7 +399,7 @@ export function apply(ctx) {
 	// A1-08：自定义 webServer 路由不继承宿主鉴权门——每个请求先过
 	// connection.requestRejection，401/403 直接拒绝，避免 acks/busy 读写通道
 	// 成为绕过 bootstrap token/signed cookie 的安全空洞。
-	ctx.webServer.register({
+	ctx.effect(() => ctx.webServer.register({
 		path: API_PATH,
 		handler(req, res) {
 			const rejection = ctx.connection?.requestRejection?.(req)
@@ -512,7 +512,7 @@ export function apply(ctx) {
 			res.writeHead(404, { 'Content-Type': 'application/json' })
 			res.end(JSON.stringify({ ok: false, error: 'not found' }))
 		},
-	})
+	}), 'dsh-activity-pane-bottom: webserver api route')
 
 	// 卸载：关闭全部 SSE 连接；冲刷与关域的合并 disposer 见 storageDomain 注入回调
 	//（cordis 卸载对多个 effect 的 disposer 是 Promise.all 并发，仅同一 disposer 内的

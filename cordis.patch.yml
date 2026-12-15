@@ -3,5 +3,5 @@
 # dsh-answer-pet — all session data comes from DSH's native sessions/workspaces
 # client services.
 - insert:
-    - id: dsh-activity-pane
-      name: dsh-activity-pane
+    - id: dsh-activity-pane-bottom
+      name: dsh-activity-pane-bottom

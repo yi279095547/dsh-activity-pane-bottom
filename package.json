@@ -1,5 +1,5 @@
 {
-  "name": "dsh-activity-pane",
+  "name": "dsh-activity-pane-bottom",
   "version": "0.23.0",
   "packageManager": "pnpm@11.5.0",
   "engines": {
@@ -10,7 +10,7 @@
   "type": "module",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/ccll/dsh-activity-pane.git"
+    "url": "git+https://github.com/yi279095547/dsh-activity-pane-bottom.git"
   },
   "main": "./.dsh-plugin/index.mjs",
   "exports": {

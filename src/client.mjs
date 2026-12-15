@@ -26,7 +26,7 @@
 // 后壳层 gateway 半开死连接无法自检，壳层推送通道（卡片运行状态的唯一来源）的
 // 收敛由本通道兜底（同族失效的壳层侧补位）。
 
-const name = "dsh-activity-pane";
+const name = "dsh-activity-pane-bottom";
 // remote.session：会话 RPC（目录/日志分页）经 api-remotes 的点分命名空间注入
 // （cordis 代理对未注入属性直接抛错，父服务声明不代表子命名空间可用；仅声明
 // 子命名空间即可解析，无需再注入父面）。jobs/uiWorkspace：0.2.0 起后台任务

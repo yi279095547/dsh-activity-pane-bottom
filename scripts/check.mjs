@@ -4864,7 +4864,7 @@ assert.ok(!bundle.includes("statusLine"), "活动卡 bundle 不再依赖 statusL
 // ---- 无第三方状态路由，轮内状态不引入新的 HTTP 轮询 ----
 // 校验的是运行时引用：不得注入第三方插件服务、不得请求其状态路由、不得发起状态轮询
 // （文档注释中的上位名提及属来源声明，不构成依赖）。
-assert.ok(bundle.includes('id: "dsh-activity-pane"'), "bundle 含插件 id");
+assert.ok(bundle.includes('id: "dsh-activity-pane-bottom"'), "bundle 含插件 id");
 assert.ok(bundle.includes("ctx.get(\"sessions\")"), "数据来自 DSH 原生 sessions 服务");
 assert.ok(bundle.includes("ctx.get(\"workspaces\")"), "数据来自 DSH 原生 workspaces 服务");
 assert.ok(
