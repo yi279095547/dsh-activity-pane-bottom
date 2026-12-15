@@ -166,6 +166,11 @@ const CSS = `
 [data-dsh-activity-pane] .dap-scroll {
   flex: 1;
   min-height: 0;
+  /* 横向 flex：活动区 .dap-list 与最近历史 .dap-recent 作为同一行的 flex 项，
+     历史跟在活动会话后面而不是下面；整条只有一个水平滚动容器。 */
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
   overflow-x: auto;
   overflow-y: hidden;
   overscroll-behavior-x: contain;
@@ -340,17 +345,18 @@ const CSS = `
 }
 [data-dsh-activity-pane] .dap-list {
   display: flex;
+  flex: none;
   flex-direction: row;
   align-items: stretch;
   gap: 6px;
   width: max-content;
-  min-width: 100%;
   padding: 0 8px;
   position: relative;
 }
 /* 最近历史区：同一横向滚动区内的块段；整段可隐藏。 */
 [data-dsh-activity-pane] .dap-recent {
   flex: none;
+  align-self: stretch;
   display: flex;
   flex-direction: row;
   align-items: stretch;
