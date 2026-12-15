@@ -3522,17 +3522,17 @@ function apply(ctx) {
 		});
 	}
 
-	/** 标题行的「收起」方向图标：左侧竖杠 + 向左箭头指向竖杠
-	 *  表达窗格收缩到左侧；随 .dap-collapse-hint 在标题行悬停/聚焦时显现。 */
+	/** 标题行的「收起」方向图标：底部横杠 + 向下箭头指向横杠
+	 *  表达底部面板收缩到屏幕下缘；随 .dap-collapse-hint 在标题行悬停/聚焦时显现。 */
 	function createCollapseIcon() {
 		return createInlineIcon({
 			viewBox: "0 0 14 14",
 			width: 14,
 			height: 14,
 			parts: [
-				{ attrs: { d: "M3 2.5v9", stroke: "currentColor", "stroke-width": "1.5", "stroke-linecap": "round", "stroke-linejoin": "round" } },
-				{ attrs: { d: "M11.5 7H5", stroke: "currentColor", "stroke-width": "1.5", "stroke-linecap": "round", "stroke-linejoin": "round" } },
-				{ attrs: { d: "M8.25 3.75 5 7l3.25 3.25", stroke: "currentColor", "stroke-width": "1.5", "stroke-linecap": "round", "stroke-linejoin": "round" } },
+				{ attrs: { d: "M2.5 11.5h9", stroke: "currentColor", "stroke-width": "1.5", "stroke-linecap": "round", "stroke-linejoin": "round" } },
+				{ attrs: { d: "M7 2.5v6", stroke: "currentColor", "stroke-width": "1.5", "stroke-linecap": "round", "stroke-linejoin": "round" } },
+				{ attrs: { d: "M3.75 5.75 7 9l3.25-3.25", stroke: "currentColor", "stroke-width": "1.5", "stroke-linecap": "round", "stroke-linejoin": "round" } },
 			],
 		});
 	}
