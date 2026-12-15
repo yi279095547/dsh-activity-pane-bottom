@@ -4285,20 +4285,10 @@ assert.ok(
 		bundle.includes('[data-dsh-activity-pane] .dap-density {\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  width: 22px;'),
 	"切换按钮常显于标题行右侧工具区",
 );
-//  标题行左侧独立区仓库入口（GitHub 链接、新标签页打开）
+// 标题行不再提供仓库入口（GitHub 链接已移除）
 assert.ok(
-	bundle.includes('<a class="dap-repo" href="https://github.com/ccll/dsh-activity-pane" target="_blank" rel="noreferrer noopener"'),
-	"仓库入口随窗格骨架创建于标题行左侧独立区，指向 GitHub 仓库页并以 target=_blank 与 noreferrer noopener 在新标签页打开",
-);
-assert.ok(
-	bundle.includes('[data-dsh-activity-pane] .dap-repo {\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  width: 22px;\n  height: 22px;\n  border-radius: 999px;\n  background: #1d1f25;'),
-	"仓库入口与档位切换按钮同视觉语言且无边框（22px 圆形纯图标、视觉强度弱于带描边的档位切换按钮，T-139）",
-);
-// T-144：仓库入口移至标题行最左独立区、与档位切换按钮分处标题行两端——模板顺序上仓库入口最先出现。
-assert.ok(
-	bundle.includes('aria-label="报告问题" title="报告问题，点赞收藏"')
-		&& bundle.indexOf('<a class="dap-repo"') < bundle.indexOf('<button class="dap-density"'),
-	"仓库入口位于标题行最左独立区、与档位切换按钮分处标题行两端且悬停提示为「报告问题，点赞收藏」（T-139、T-144、T-145）",
+	!bundle.includes("dap-repo") && !bundle.includes("github.com/ccll/dsh-activity-pane"),
+	"标题行不包含仓库入口与 GitHub 链接",
 );
 //  折叠窄条与移动端抽屉不提供拖拽
 assert.ok(bundle.includes('[data-collapsed="true"] .dap-resize { display: none; }'), "折叠窄条不提供拖拽调宽");
@@ -5434,9 +5424,9 @@ assert.ok(
 	"按钮底色为不透明纯色（非 color-mix 半透明）",
 );
 assert.ok(
-	bundle.includes("body:not([data-ds-dark-theme]) [data-dsh-activity-pane] .dap-top,\nbody:not([data-ds-dark-theme]) [data-dsh-activity-pane] .dap-density,\nbody:not([data-ds-dark-theme]) [data-dsh-activity-pane] .dap-repo {\n  background: var(--dsw-alias-bg-layer-2, #ffffff);")
+	bundle.includes("body:not([data-ds-dark-theme]) [data-dsh-activity-pane] .dap-top,\nbody:not([data-ds-dark-theme]) [data-dsh-activity-pane] .dap-density {\n  background: var(--dsw-alias-bg-layer-2, #ffffff);")
 		&& bundle.includes("body:not([data-ds-dark-theme]) [data-dsh-activity-pane] .dap-top,\nbody:not([data-ds-dark-theme]) [data-dsh-activity-pane] .dap-density {\n  border-color: var(--dsw-alias-border-l2, rgba(0, 0, 0, 0.1));"),
-	"浅色主题底色取外壳 layer-2 别名（同样不透明；仓库入口无描边只并入底色组，描边别名仅留带边框按钮）",
+	"浅色主题底色取外壳 layer-2 别名（同样不透明；描边别名仅留带边框按钮）",
 );
 assert.ok(
 	bundle.includes("[data-dsh-activity-pane] .dap-top[hidden] { display: none; }"),

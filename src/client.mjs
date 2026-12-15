@@ -259,28 +259,6 @@ const CSS = `
 [data-dsh-activity-pane] .dap-density:focus-visible {
   background: #262932;
 }
-/* 仓库入口移至标题行最左独立区（T-144）：与右侧工具区的档位切换按钮
-   分处标题行两端以消除触屏误触；无描边（T-139），视觉强度弱于带描边的档位切换按钮，仅以不透明
-   底色圆形呈现。原依赖 .dap-tools 的 padding 由自身 margin 承担（圆形底色盒不可用
-   padding 扩容）；左右 margin 各 12px——右缘与标题区的接缝间距对齐工具区的接缝间距
-   （tools padding-left 12px），标题区悬停高亮两侧留白对称（T-146）。 */
-[data-dsh-activity-pane] .dap-repo {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  border-radius: 999px;
-  background: #1d1f25;
-  color: inherit;
-  cursor: pointer;
-  text-decoration: none;
-  margin: 0 12px;
-}
-[data-dsh-activity-pane] .dap-repo:hover,
-[data-dsh-activity-pane] .dap-repo:focus-visible {
-  background: #262932;
-}
 [data-dsh-activity-pane] .dap-collapse-hint {
   margin-left: auto;
   display: flex;
@@ -1353,11 +1331,9 @@ body:not([data-ds-dark-theme]) [data-dsh-activity-pane] .dap-trace-item[data-ico
 body:not([data-ds-dark-theme]) [data-dsh-activity-pane] .dap-track {
   background: var(--dsw-alias-interactive-bg-hover, rgba(0, 0, 0, 0.08));
 }
-/* 「回到顶部」与标题行档位按钮及左侧仓库入口的浅色覆盖：不透明层-2 底色与外壳描边别名
-   ；仓库入口无描边（T-139），只并入底色组。 */
+/* 「回到顶部」与标题行档位按钮的浅色覆盖：不透明层-2 底色与外壳描边别名。 */
 body:not([data-ds-dark-theme]) [data-dsh-activity-pane] .dap-top,
-body:not([data-ds-dark-theme]) [data-dsh-activity-pane] .dap-density,
-body:not([data-ds-dark-theme]) [data-dsh-activity-pane] .dap-repo {
+body:not([data-ds-dark-theme]) [data-dsh-activity-pane] .dap-density {
   background: var(--dsw-alias-bg-layer-2, #ffffff);
 }
 body:not([data-ds-dark-theme]) [data-dsh-activity-pane] .dap-top,
@@ -1367,9 +1343,7 @@ body:not([data-ds-dark-theme]) [data-dsh-activity-pane] .dap-density {
 body:not([data-ds-dark-theme]) [data-dsh-activity-pane] .dap-top:hover,
 body:not([data-ds-dark-theme]) [data-dsh-activity-pane] .dap-top:focus-visible,
 body:not([data-ds-dark-theme]) [data-dsh-activity-pane] .dap-density:hover,
-body:not([data-ds-dark-theme]) [data-dsh-activity-pane] .dap-density:focus-visible,
-body:not([data-ds-dark-theme]) [data-dsh-activity-pane] .dap-repo:hover,
-body:not([data-ds-dark-theme]) [data-dsh-activity-pane] .dap-repo:focus-visible {
+body:not([data-ds-dark-theme]) [data-dsh-activity-pane] .dap-density:focus-visible {
   background: var(--dsw-alias-bg-layer-3, #eceef1);
 }
 `;
@@ -3261,7 +3235,6 @@ function apply(ctx) {
 			mount.appendChild(pane);
 			pane.innerHTML = `
 				<div class="dap-header">
-					<a class="dap-repo" href="https://github.com/ccll/dsh-activity-pane" target="_blank" rel="noreferrer noopener" aria-label="报告问题" title="报告问题，点赞收藏"></a>
 					<span class="dap-titlebar" role="button" tabindex="0" aria-expanded="true" aria-label="收起活动会话窗格" title="收起">
 						<span>活动会话</span>
 						<span class="dap-count" role="status" aria-live="polite"></span>
@@ -3291,8 +3264,6 @@ function apply(ctx) {
 			// 紧凑显示切换按钮常显于标题行右侧工具区；切换时以 data-density
 			// 驱动纯 CSS 呈现，骨架重建后由 bindPaneControls 的 applyDensity 恢复形态。
 			pane.querySelector(".dap-density").append(createDensityIcon());
-			// 仓库入口常显于标题行最左独立区（T-144）；图标在创建时注入。
-			pane.querySelector(".dap-repo").append(createRepoIcon());
 			// 收起方向图标为标题行悬停/聚焦的可见性提示，图标在创建时注入。
 			pane.querySelector(".dap-collapse-hint").append(createCollapseIcon());
 		}
@@ -3539,19 +3510,6 @@ function apply(ctx) {
 				{ attrs: { d: "M2.5 11.5h9", stroke: "currentColor", "stroke-width": "1.5", "stroke-linecap": "round", "stroke-linejoin": "round" } },
 				{ attrs: { d: "M7 2.5v6", stroke: "currentColor", "stroke-width": "1.5", "stroke-linecap": "round", "stroke-linejoin": "round" } },
 				{ attrs: { d: "M3.75 5.75 7 9l3.25-3.25", stroke: "currentColor", "stroke-width": "1.5", "stroke-linecap": "round", "stroke-linejoin": "round" } },
-			],
-		});
-	}
-
-	/** 标题行左侧独立区的仓库入口图标（T-144）：GitHub Octicon `mark-github` 字形
-	 *  （MIT 许可，Primer Octicons），与工具区既有图标同用 14px 字形盒。 */
-	function createRepoIcon() {
-		return createInlineIcon({
-			viewBox: "0 0 16 16",
-			width: 14,
-			height: 14,
-			parts: [
-				{ attrs: { d: "M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.28.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z", fill: "currentColor" } },
 			],
 		});
 	}
