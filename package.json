@@ -64,6 +64,6 @@
   ],
   "license": "MIT",
   "devDependencies": {
-    "playwright": "^1.62.1"
+    "playwright": "^1.66.1"
   }
 }
